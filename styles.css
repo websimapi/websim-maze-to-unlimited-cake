@@ -17,7 +17,10 @@ body {
 .container {
     text-align: center;
     width: 90%;
-    max-width: 800px;
+    max-width: 1000px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 }
 
 h1 {
@@ -89,6 +92,26 @@ h1 {
     border-radius: 50%;
     transition: all 0.2s ease;
     z-index: 5;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    color: white;
+    font-size: 10px;
+    position: absolute;
+}
+
+.other-player {
+    position: absolute;
+    border-radius: 50%;
+    transition: all 0.2s ease;
+    z-index: 4;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    color: white;
+    font-size: 10px;
 }
 
 .controls {
@@ -129,5 +152,90 @@ button:hover {
 
 button:active {
     background-color: #777;
+}
+
+.chat-container {
+    margin-top: 20px;
+    width: 100%;
+    max-width: 500px;
+    height: 200px;
+    display: flex;
+    flex-direction: column;
+    border: 2px solid #333;
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.players-list {
+    width: 100%;
+    padding: 10px;
+    background-color: #e0e0e0;
+    border-bottom: 1px solid #ccc;
+}
+
+.players {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.player-tag {
+    padding: 5px;
+    border-radius: 3px;
+    color: white;
+    font-weight: bold;
+}
+
+.messages {
+    flex-grow: 1;
+    padding: 10px;
+    overflow-y: auto;
+    background-color: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.message {
+    padding: 5px 10px;
+    border-radius: 10px;
+    max-width: 80%;
+    word-break: break-word;
+}
+
+.message.self {
+    background-color: #d1e7ff;
+    align-self: flex-end;
+}
+
+.message.other {
+    background-color: #f0f0f0;
+    align-self: flex-start;
+}
+
+.message .sender {
+    font-weight: bold;
+    font-size: 0.8em;
+}
+
+.chat-input {
+    display: flex;
+    padding: 10px;
+    background-color: #e0e0e0;
+}
+
+.chat-input input {
+    flex-grow: 1;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    margin-right: 10px;
+}
+
+.chat-input button {
+    width: auto;
+    height: auto;
+    padding: 8px 15px;
+    font-size: 14px;
 }
 

@@ -1,4 +1,14 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    // Initialize multiplayer connection
+    const room = new WebsimSocket();
+    await room.initialize();
+
+    // Color palette for different players
+    const playerColors = [
+        '#ff5252', '#ff9800', '#ffeb3b', '#4caf50', 
+        '#2196f3', '#9c27b0', '#e91e63', '#795548'
+    ];
+
     // Decode the seed message
     const encryptedSeed = "Qmfbtf!bvupqmbz!uijt!wjefp!gspn!uif!gjmf!xifo!uif!diftu!jt!gjoe/!Nblf!tvsf!uif!nb{f!vtft!uiftf!tusjoh!pg!mfuufst!bt!xfmm!up!hfofsbuf!ipx!uif!nb{f!mpplt!mjlf!ju(t!tffe/!Cf!tvsf!xf!dbo!obwjhbuf!uispvhi!ju!boe!dmjdl!uif!diftu!bu!uif!gjojti!gps!uif!sfxbse/";
     let decodedSeed = '';
@@ -31,13 +41,31 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMaze(grid, mazeSize, cellSize);
     
     // Add player
-    const player = addPlayer(cellSize);
+    const player = addPlayer(cellSize, room.clientId, room.peers[room.clientId]?.username || 'You');
+    
+    // Set up game state in room presence
+    room.updatePresence({
+        x: 0, 
+        y: 0,
+        colorIndex: Math.floor(Math.random() * playerColors.length)
+    });
+
+    // Listen for player updates
+    room.subscribePresence((presence) => {
+        updatePlayers(presence, room.clientId, room.peers);
+    });
+
+    // Set up chat system
+    setupChat(room);
     
     // Set up controls
-    setupControls(player, grid, mazeSize, cellSize, endPosition);
+    setupControls(player, grid, mazeSize, cellSize, endPosition, room);
+
+    // Update players list
+    updatePlayersList(room.peers, room.clientId);
 });
 
-// Calculate a simple hash from string
+// Hash string function
 function hashString(str) {
     let hash = 0;
     for (let i = 0; i < str.length; i++) {
@@ -48,14 +76,14 @@ function hashString(str) {
     return Math.abs(hash);
 }
 
-// Calculate cell size based on maze size
+// Calculate cell size
 function calculateCellSize(mazeSize) {
     const mazeContainer = document.getElementById('maze-container');
     const containerSize = mazeContainer.clientWidth;
     return Math.floor(containerSize / mazeSize);
 }
 
-// Initialize grid with walls
+// Initialize grid
 function initializeGrid(size, seed) {
     const grid = [];
     let seedValue = seed;
@@ -80,7 +108,7 @@ function initializeGrid(size, seed) {
     return grid;
 }
 
-// Generate maze using DFS algorithm
+// Generate maze
 function generateMaze(grid, startX, startY, seed) {
     const stack = [];
     const directions = [
@@ -149,7 +177,7 @@ function createEndPoint(grid, size) {
     return { x: endX, y: endY };
 }
 
-// Ensure there's a path from start to end
+// Ensure path
 function ensurePath(grid, startX, startY, endX, endY) {
     // Simplified pathing - just make sure cells in between are paths
     const xDiff = endX - startX;
@@ -263,10 +291,12 @@ function renderMaze(grid, size, cellSize) {
     }
 }
 
-// Add player to maze
-function addPlayer(cellSize) {
+// Add player to maze with ID and username
+function addPlayer(cellSize, id, username) {
     const player = document.createElement('div');
     player.className = 'player';
+    player.id = `player-${id}`;
+    player.textContent = username?.substring(0, 2) || 'P';
     player.style.width = `${cellSize * 0.6}px`;
     player.style.height = `${cellSize * 0.6}px`;
     player.style.left = `${cellSize * 0.2}px`;
@@ -278,12 +308,167 @@ function addPlayer(cellSize) {
         element: player,
         x: 0,
         y: 0,
-        cellSize
+        cellSize,
+        id
     };
 }
 
+// Update players on the board
+function updatePlayers(presence, myClientId, peers) {
+    const mazeContainer = document.getElementById('maze-container');
+    const playerColors = [
+        '#ff5252', '#ff9800', '#ffeb3b', '#4caf50', 
+        '#2196f3', '#9c27b0', '#e91e63', '#795548'
+    ];
+    
+    // Update players list
+    updatePlayersList(peers, myClientId);
+    
+    // Process each player's presence
+    Object.entries(presence).forEach(([clientId, playerData]) => {
+        if (!playerData || !peers[clientId]) return;
+        
+        const username = peers[clientId].username || 'Player';
+        const cellSize = calculateCellSize(15); // Use same maze size as before
+        const colorIndex = playerData.colorIndex || 0;
+        const color = playerColors[colorIndex % playerColors.length];
+        
+        if (clientId === myClientId) {
+            // Update my player's element
+            const myPlayer = document.getElementById(`player-${clientId}`);
+            if (myPlayer) {
+                myPlayer.style.backgroundColor = color;
+            }
+        } else {
+            // Create or update other player
+            let otherPlayer = document.getElementById(`player-${clientId}`);
+            
+            if (!otherPlayer && playerData.x !== undefined && playerData.y !== undefined) {
+                otherPlayer = document.createElement('div');
+                otherPlayer.className = 'other-player';
+                otherPlayer.id = `player-${clientId}`;
+                otherPlayer.style.width = `${cellSize * 0.6}px`;
+                otherPlayer.style.height = `${cellSize * 0.6}px`;
+                otherPlayer.textContent = username.substring(0, 2);
+                mazeContainer.appendChild(otherPlayer);
+            }
+            
+            if (otherPlayer && playerData.x !== undefined && playerData.y !== undefined) {
+                otherPlayer.style.left = `${playerData.x * cellSize + cellSize * 0.2}px`;
+                otherPlayer.style.top = `${playerData.y * cellSize + cellSize * 0.2}px`;
+                otherPlayer.style.backgroundColor = color;
+            }
+        }
+    });
+    
+    // Remove disconnected players
+    const playerElements = document.querySelectorAll('.other-player');
+    playerElements.forEach(element => {
+        const idParts = element.id.split('-');
+        if (idParts.length > 1) {
+            const clientId = idParts[1];
+            if (!presence[clientId]) {
+                element.remove();
+            }
+        }
+    });
+}
+
+// Update the players list display
+function updatePlayersList(peers, myClientId) {
+    const playersContainer = document.getElementById('players');
+    playersContainer.innerHTML = '';
+    
+    Object.entries(peers).forEach(([clientId, peerInfo]) => {
+        const playerTag = document.createElement('div');
+        playerTag.className = 'player-tag';
+        playerTag.style.backgroundColor = clientId === myClientId ? '#ff5252' : '#555';
+        playerTag.textContent = peerInfo.username || 'Player';
+        playersContainer.appendChild(playerTag);
+    });
+}
+
+// Set up chat system
+function setupChat(room) {
+    const chatInput = document.getElementById('chat-input');
+    const sendButton = document.getElementById('send-button');
+    const messagesContainer = document.getElementById('messages');
+    
+    // Send message function
+    const sendMessage = () => {
+        const message = chatInput.value.trim();
+        if (message) {
+            // Update room state with the new message
+            const messageObj = {
+                text: message,
+                sender: room.clientId,
+                timestamp: Date.now()
+            };
+            
+            // Add message to room state
+            room.updateRoomState({
+                messages: {
+                    [`msg-${Date.now()}-${room.clientId}`]: messageObj
+                }
+            });
+            
+            chatInput.value = '';
+        }
+    };
+    
+    // Event listeners
+    sendButton.addEventListener('click', sendMessage);
+    chatInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            sendMessage();
+        }
+    });
+    
+    // Subscribe to room state changes for messages
+    room.subscribeRoomState((roomState) => {
+        if (roomState.messages) {
+            updateMessages(roomState.messages, room.peers, room.clientId);
+        }
+    });
+}
+
+// Update chat messages
+function updateMessages(messages, peers, myClientId) {
+    const messagesContainer = document.getElementById('messages');
+    
+    // Clear and rebuild messages
+    messagesContainer.innerHTML = '';
+    
+    // Sort messages by timestamp
+    const sortedMessages = Object.values(messages)
+        .sort((a, b) => a.timestamp - b.timestamp);
+    
+    // Add messages to the container
+    sortedMessages.forEach(msg => {
+        if (!msg || !msg.text) return;
+        
+        const messageElement = document.createElement('div');
+        messageElement.className = `message ${msg.sender === myClientId ? 'self' : 'other'}`;
+        
+        const senderElement = document.createElement('div');
+        senderElement.className = 'sender';
+        senderElement.textContent = msg.sender === myClientId ? 'You' : 
+            (peers[msg.sender]?.username || 'Player');
+        
+        const textElement = document.createElement('div');
+        textElement.textContent = msg.text;
+        
+        messageElement.appendChild(senderElement);
+        messageElement.appendChild(textElement);
+        messagesContainer.appendChild(messageElement);
+    });
+    
+    // Scroll to bottom
+    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+}
+
 // Set up controls
-function setupControls(player, grid, size, cellSize, endPosition) {
+function setupControls(player, grid, size, cellSize, endPosition, room) {
     const buttons = {
         up: document.getElementById('up'),
         right: document.getElementById('right'),
@@ -339,6 +524,12 @@ function setupControls(player, grid, size, cellSize, endPosition) {
             player.element.style.left = `${player.x * cellSize + cellSize * 0.2}px`;
             player.element.style.top = `${player.y * cellSize + cellSize * 0.2}px`;
             
+            // Update player position in room presence
+            room.updatePresence({
+                x: player.x,
+                y: player.y
+            });
+            
             // Check if player reached the chest
             if (player.x === endPosition.x && player.y === endPosition.y) {
                 document.getElementById('treasure').classList.add('highlight');
@@ -352,5 +543,22 @@ function openChest() {
     document.getElementById('reward-container').style.display = 'flex';
     const video = document.getElementById('cake-video');
     video.play();
+    
+    // If we have room object available, let everyone know chest was opened
+    if (window.room) {
+        room.updateRoomState({
+            chestOpened: true
+        });
+    }
 }
 
+// Subscribe to room state to show video when any player opens chest
+if (window.room) {
+    room.subscribeRoomState((roomState) => {
+        if (roomState.chestOpened) {
+            document.getElementById('reward-container').style.display = 'flex';
+            const video = document.getElementById('cake-video');
+            video.play();
+        }
+    });
+}
